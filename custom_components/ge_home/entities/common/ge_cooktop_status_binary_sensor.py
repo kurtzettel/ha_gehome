@@ -30,4 +30,18 @@ class GeCooktopStatusBinarySensor(GeErdBinarySensor):
             if exists and is_on:
                 return True
 
-        return status.boolify()
+        if status.boolify():
+            return True
+
+        # Some appliances (e.g. slide-in ranges) don't report individual burner
+        # state — all per-burner bytes stay 0x01/OFF. The EXT format's first byte
+        # (vals[0]) is an aggregate "any burner active" flag that does change.
+        # Check it directly via raw_value so we don't need to modify gehomesdk.
+        raw = getattr(status, "raw_value", None)
+        if raw and len(raw) >= 2:
+            try:
+                return int(raw[0:2], 16) != 0
+            except (ValueError, TypeError):
+                pass
+
+        return False
