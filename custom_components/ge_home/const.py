@@ -6,6 +6,11 @@ EVENT_ALL_APPLIANCES_READY = 'all_appliances_ready'
 CONNECTION_NOTIFICATION_ID = "ge_home_connection"
 CONFIG_FLOW_VERSION = 3
 
+# Identifier each appliance's entities were created with, keyed by MAC address.
+# Same layout as simbaja/ha_gehome#598.
+CONF_ENTITY_IDENTIFIERS = "entity_identifiers"
+DEVICE_IDENTIFIER_SERIAL_OR_MAC = "serial_or_mac"
+
 HA_REFRESH_INTERVAL = 60
 STATE_UPDATE_INTERVAL = 30
 CLIENT_START_TIMEOUT = 30

@@ -1,6 +1,10 @@
 
 # GE Home Appliances (SmartHQ) Changelog
 
+## Unreleased (fork)
+
+- Bugfix: Entity unique IDs no longer switch between serial and MAC address when SmartHQ reports a blank serial at startup. The identifier is stored per appliance and reused [simbaja/ha_gehome#593]
+
 ## 2026.2.0
 
 - Feature: Added DRY mode to HVAC options and mappings [#441]

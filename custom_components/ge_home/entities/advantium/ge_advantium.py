@@ -46,11 +46,11 @@ class GeAdvantium(GeAbstractWaterHeater):
 
     @cached_property
     def unique_id(self) -> str:
-        return f"{DOMAIN}_{self.serial_number}"
+        return f"{DOMAIN}_{self.serial_or_mac}"
 
     @cached_property
     def name(self) -> Optional[str]:
-        return f"{self.serial_number} Advantium"
+        return f"{self.serial_or_mac} Advantium"
 
     @property
     def personality(self) -> Optional[ErdPersonality]:

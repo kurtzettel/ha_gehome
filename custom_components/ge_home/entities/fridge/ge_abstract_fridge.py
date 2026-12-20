@@ -63,7 +63,7 @@ class GeAbstractFridge(GeAbstractWaterHeater):
 
     @cached_property
     def unique_id(self) -> str:
-        return f"{DOMAIN}_{self.serial_number}_{self.heater_type}"
+        return f"{DOMAIN}_{self.serial_or_mac}_{self.heater_type}"
 
     @cached_property
     def name(self) -> Optional[str]:

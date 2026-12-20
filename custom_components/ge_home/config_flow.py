@@ -20,7 +20,12 @@ from homeassistant import config_entries, core
 from homeassistant.const import CONF_PASSWORD, CONF_USERNAME, CONF_REGION
 from homeassistant.helpers.aiohttp_client import async_get_clientsession
 
-from .const import DOMAIN, VALIDATE_DATA_TIMEOUT, CONFIG_FLOW_VERSION
+from .const import (
+    CONF_ENTITY_IDENTIFIERS,
+    CONFIG_FLOW_VERSION,
+    DOMAIN,
+    VALIDATE_DATA_TIMEOUT,
+)
 from .exceptions import HaAuthError, HaCannotConnect
 
 _LOGGER = logging.getLogger(__name__)
@@ -142,8 +147,13 @@ class GeHomeConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
             if not errors:
                 for entry in self._async_current_entries():
                     if entry.unique_id == username:
+                        # New credentials replace the entry data, but the stored
+                        # identifiers must survive a re-authentication.
+                        data = dict(user_input)
+                        if identifiers := entry.data.get(CONF_ENTITY_IDENTIFIERS):
+                            data[CONF_ENTITY_IDENTIFIERS] = identifiers
                         self.hass.config_entries.async_update_entry(
-                            entry, data=user_input
+                            entry, data=data
                         )
                         await self.hass.config_entries.async_reload(entry.entry_id)
                         return self.async_abort(reason="reauth_successful")

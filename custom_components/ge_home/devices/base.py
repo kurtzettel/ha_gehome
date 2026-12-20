@@ -19,6 +19,7 @@ from gehomesdk import (
 
 from .const import BRAND_FIRST_LETTER_MAP, BRAND_SPECIAL_PREFIXES
 from ..const import DOMAIN
+from ..identifiers import is_valid_serial
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -39,6 +40,7 @@ class ApplianceApi:
         self.coordinator = coordinator
         self.initial_update = False
         self._entities: Dict[str, Entity] = {}
+        self._pinned_identifier: Optional[str] = None
 
     @property
     def hass(self) -> HomeAssistant:
@@ -73,20 +75,21 @@ class ApplianceApi:
     def mac_addr(self) -> str:
         return self.appliance.mac_addr
 
-    @cached_property
+    @property
     def serial_or_mac(self) -> str:
-        def is_zero(val: str) -> bool:
-            try:
-                intVal = int(val)
-                return intVal == 0
-            except:
-                return False
-    
-        if (self.serial_number and not 
-            self.serial_number.isspace() and not 
-            is_zero(self.serial_number)):
+        """The identifier used for entity unique_ids and names.
+
+        The coordinator pins it before the entities are built, so a serial that
+        comes and goes cannot change existing unique_ids."""
+        if self._pinned_identifier is not None:
+            return self._pinned_identifier
+        if is_valid_serial(self.serial_number):
             return self.serial_number
         return self.mac_addr
+
+    def pin_identifier(self, identifier: str) -> None:
+        """Fix the identifier. Must be called before the entities are built."""
+        self._pinned_identifier = identifier
 
     @cached_property
     def brand(self) -> str:
@@ -122,9 +125,13 @@ class ApplianceApi:
     def device_info(self) -> DeviceInfo:
         """Device info dictionary."""
 
+        # The serial can be missing at startup, which must not stop the
+        # entities from being added.
+        serial = self.try_get_erd_value(ErdCode.SERIAL_NUMBER)
+
         return {
             "identifiers": {(DOMAIN, self.mac_addr)},
-            "serial_number": self.serial_number,
+            "serial_number": serial if is_valid_serial(serial) else None,
             "name": self.name,
             "manufacturer": self.brand,
             "model": self.model_number,

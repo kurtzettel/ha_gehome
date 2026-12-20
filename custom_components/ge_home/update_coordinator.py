@@ -24,6 +24,7 @@ from gehomesdk import (
     EVENT_CONNECTED,
     EVENT_DISCONNECTED,
     EVENT_GOT_APPLIANCE_LIST,
+    ErdCode,
     ErdCodeType,
     GeAppliance,
     GeWebsocketClient,
@@ -35,6 +36,7 @@ from gehomesdk import GeAuthFailedError, GeGeneralServerError, GeNotAuthenticate
 from .const import *
 from .devices import ApplianceApi, get_appliance_api_type
 from .exceptions import HaAuthError, HaCannotConnect
+from .identifiers import choose_identifier
 
 PLATFORMS = [
     "binary_sensor", 
@@ -450,11 +452,61 @@ class GeHomeUpdateCoordinator(DataUpdateCoordinator):
         api_type = get_appliance_api_type(appliance.appliance_type or ErdApplianceType.UNKNOWN)
         return api_type(self, appliance)
 
+    def _resolve_identifier(self, api: ApplianceApi) -> str:
+        """Return the stable identifier for an appliance, storing it if new.
+
+        SmartHQ can report a blank serial at startup and the real one later.
+        Deriving the identifier on every start would then flip it between serial
+        and MAC and duplicate every entity, so the first choice is kept.
+        """
+        mac_addr = api.mac_addr
+        stored = self._config_entry.data.get(CONF_ENTITY_IDENTIFIERS, {})
+        if record := stored.get(mac_addr):
+            return record["identifier"]
+
+        unique_ids: List[str] = []
+        for device in dr.async_entries_for_config_entry(
+            dr.async_get(self.hass), self._config_entry.entry_id
+        ):
+            if (DOMAIN, mac_addr) in device.identifiers:
+                unique_ids = [
+                    entry.unique_id
+                    for entry in er.async_entries_for_device(
+                        er.async_get(self.hass), device.id, include_disabled_entities=True
+                    )
+                    if entry.platform == DOMAIN
+                ]
+                break
+
+        identifier = choose_identifier(
+            mac_addr, api.try_get_erd_value(ErdCode.SERIAL_NUMBER), unique_ids
+        )
+        _LOGGER.info(
+            f"Storing {'MAC address' if identifier == mac_addr else 'serial number'} "
+            f"as the entity identifier for appliance {mac_addr}"
+        )
+        self.hass.config_entries.async_update_entry(
+            self._config_entry,
+            data={
+                **self._config_entry.data,
+                CONF_ENTITY_IDENTIFIERS: {
+                    **stored,
+                    mac_addr: {
+                        "mode": DEVICE_IDENTIFIER_SERIAL_OR_MAC,
+                        "identifier": identifier,
+                    },
+                },
+            },
+        )
+        return identifier
+
     def _maybe_add_appliance_api(self, appliance: GeAppliance) -> None:
         mac_addr = appliance.mac_addr
         if mac_addr not in self.appliance_apis:
             _LOGGER.debug(f"Adding appliance api for appliance {mac_addr} ({appliance.appliance_type})")
             api = self._get_appliance_api(appliance)
+            # must come first, entities cache their unique_ids
+            api.pin_identifier(self._resolve_identifier(api))
             api.build_entities_list()
             self.appliance_apis[mac_addr] = api
         else:
